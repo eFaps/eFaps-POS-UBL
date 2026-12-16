@@ -17,7 +17,6 @@ package org.efaps.pos.ubl.service;
 
 import java.util.Optional;
 
-import org.efaps.pos.client.EFapsClient;
 import org.efaps.pos.config.ConfigProperties;
 import org.efaps.pos.config.ConfigProperties.Company;
 import org.efaps.pos.context.Context;
@@ -26,13 +25,10 @@ import org.efaps.pos.ubl.ConfigProps;
 import org.efaps.pos.ubl.dtos.EInvoiceDto;
 import org.efaps.pos.ubl.entities.EInvoice;
 import org.efaps.pos.ubl.repository.EInvoiceRepository;
-import org.efaps.pos.util.IdentException;
 import org.efaps.pos.util.Utils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
-import org.springframework.http.RequestEntity;
-import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClientException;
 
@@ -45,19 +41,19 @@ public class SyncService
     private final ConfigProps localConfigProps;
     private final ConfigProperties configProperties;
     private final EInvoiceRepository eInvoiceRepository;
-    private final EFapsClient eFapsClient;
+    private final UBLRestClient restClient;
     private final DocumentHelperService documentHelperService;
 
     public SyncService(final ConfigProps localConfigProps,
                        final ConfigProperties configProperties,
                        final EInvoiceRepository eInvoiceRepository,
-                       final EFapsClient eFapsClient,
+                       final UBLRestClient restClient,
                        final DocumentHelperService documentHelperService)
     {
         this.localConfigProps = localConfigProps;
         this.configProperties = configProperties;
         this.eInvoiceRepository = eInvoiceRepository;
-        this.eFapsClient = eFapsClient;
+        this.restClient = restClient;
         this.documentHelperService = documentHelperService;
     }
 
@@ -86,17 +82,14 @@ public class SyncService
                                     .withHash(eInvoice.getHash())
                                     .withUbl(eInvoice.getUbl())
                                     .build();
-                    final RequestEntity<EInvoiceDto> requestEntity = eFapsClient
-                                    .post(localConfigProps.getUblPath(), dto);
-                    final ResponseEntity<String> response = eFapsClient.getRestTemplate().exchange(requestEntity,
-                                    String.class);
-                    final var oid = response.getBody();
+
+                    final var oid = restClient.postInvoice(dto);
                     if (Utils.isOid(oid)) {
                         eInvoice.setOid(oid);
                         eInvoiceRepository.save(eInvoice);
                     }
                 }
-            } catch (final RestClientException | IdentException e) {
+            } catch (final RestClientException e) {
                 LOG.error("Catched error during post for UBL-EInvoices", e);
             }
         }
